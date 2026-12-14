@@ -15,6 +15,24 @@ Password Strength Checker is a cybersecurity project developed using Python, Fla
 - Copy generated password
 - Responsive user interface
 
+## Project Screenshots
+
+### 1. Homepage
+![Homepage](screenshots/01-homepage.png)
+
+### 2. Weak Password Detection
+![Weak Password](screenshots/02-weak-password.png)
+
+### 3. Strong Password Detection
+![Strong Password](screenshots/03-strong-password.png)
+
+### 4. Password Generator
+![Password Generator](screenshots/04-password-generator.png)
+
+### 5. About Project
+![About Project](screenshots/05-about-project.png)
+
+
 ## Technologies Used
 - Python
 - Flask
