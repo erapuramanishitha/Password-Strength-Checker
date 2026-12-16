@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const generateButton = document.getElementById("generateButton");
     const copyButton = document.getElementById("copyButton");
 
-    // Check required HTML elements
+    // Validate required HTML elements
     if (
         !passwordInput ||
         !checkButton ||
@@ -53,13 +53,19 @@ document.addEventListener("DOMContentLoaded", function () {
             return response.json();
         })
         .then(data => {
-            commonPasswords = data.map(password => password.toLowerCase());
+            if (!Array.isArray(data)) {
+                throw new Error("Invalid common password list");
+            }
+
+            commonPasswords = data.map(password =>
+                String(password).toLowerCase()
+            );
         })
         .catch(error => {
             console.error("Common password loading error:", error);
         });
 
-    // Password analysis
+    // Update password analysis
     function updatePasswordAnalysis(password) {
 
         if (!password) {
@@ -87,6 +93,74 @@ document.addEventListener("DOMContentLoaded", function () {
             `Special characters: ${/[^A-Za-z0-9\s]/.test(password) ? "Yes" : "No"}`;
     }
 
+    // Detect predictable patterns
+    function hasPredictablePattern(password) {
+
+        const normalizedPassword = password.toLowerCase();
+
+        const predictablePatterns = [
+            /1234/,
+            /2345/,
+            /3456/,
+            /4567/,
+            /5678/,
+            /6789/,
+            /9876/,
+            /8765/,
+            /7654/,
+            /6543/,
+            /abcd/,
+            /bcde/,
+            /cdef/,
+            /defg/,
+            /fedcba/,
+            /qwerty/,
+            /asdfgh/,
+            /zxcvbn/
+        ];
+
+        return predictablePatterns.some(pattern => {
+
+            const match = normalizedPassword.match(pattern);
+
+            if (!match) {
+                return false;
+            }
+
+            // Penalize only when the sequence occupies
+            // at least half of the password.
+            return match[0].length >= normalizedPassword.length * 0.5;
+        });
+    }
+
+    // Detect repeated words or phrases
+    function hasRepeatedWord(password) {
+
+        if (password.length < 4) {
+            return false;
+        }
+
+        const normalizedPassword = password.toLowerCase();
+
+        for (let size = 2; size <= normalizedPassword.length / 2; size++) {
+
+            if (normalizedPassword.length % size !== 0) {
+                continue;
+            }
+
+            const firstPart = normalizedPassword.slice(0, size);
+            const repeated = firstPart.repeat(
+                normalizedPassword.length / size
+            );
+
+            if (repeated === normalizedPassword) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Password strength checking
     function checkPassword() {
 
@@ -97,6 +171,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (password.length === 0) {
             result.textContent = "Please enter a password.";
             strengthBar.style.width = "0%";
+            strengthBar.style.backgroundColor = "#475569";
             suggestions.innerHTML = "";
             return;
         }
@@ -104,7 +179,7 @@ document.addEventListener("DOMContentLoaded", function () {
         let score = 0;
         let tips = [];
 
-        // Length checks
+        // Length scoring: Maximum 40 points
         if (password.length >= 8) {
             score += 20;
         } else {
@@ -117,35 +192,40 @@ document.addEventListener("DOMContentLoaded", function () {
             tips.push("Try using 12 or more characters.");
         }
 
-        // Character diversity checks
+        // Character diversity: Maximum 60 points
         if (/[A-Z]/.test(password)) {
-            score += 10;
+            score += 15;
         } else {
             tips.push("Add an uppercase letter.");
         }
 
         if (/[a-z]/.test(password)) {
-            score += 10;
+            score += 15;
         } else {
             tips.push("Add a lowercase letter.");
         }
 
         if (/[0-9]/.test(password)) {
-            score += 10;
+            score += 15;
         } else {
             tips.push("Include a number.");
         }
 
         if (/[^A-Za-z0-9]/.test(password)) {
-            score += 10;
+            score += 15;
         } else {
             tips.push("Consider adding a special character.");
         }
 
         // Common password detection
-        if (commonPasswords.includes(password.toLowerCase())) {
+        const isCommonPassword =
+            commonPasswords.includes(password.toLowerCase());
+
+        if (isCommonPassword) {
             score = 0;
-            tips.push("This is a commonly used password. Choose another one.");
+            tips.push(
+                "This is a commonly used password. Choose another one."
+            );
         }
 
         // Repeated character detection
@@ -154,37 +234,26 @@ document.addEventListener("DOMContentLoaded", function () {
             tips.push("Avoid repeating the same character.");
         }
 
-        // Predictable pattern detection
-        const predictablePatterns = [
-            /1234/,
-            /2345/,
-            /3456/,
-            /4567/,
-            /5678/,
-            /6789/,
-            /9876/,
-            /8765/,
-            /7654/,
-            /6543/,
-            /abcd/i,
-            /bcde/i,
-            /cdef/i,
-            /defg/i,
-            /fedcba/i,
-            /qwerty/i,
-            /asdfgh/i,
-            /zxcvbn/i
-        ];
-
-        if (predictablePatterns.some(pattern => pattern.test(password))) {
+        // Predictable sequence detection
+        if (hasPredictablePattern(password)) {
             score -= 20;
-            tips.push("Avoid predictable number, alphabet, or keyboard sequences.");
+            tips.push(
+                "Avoid predictable number, alphabet, or keyboard sequences."
+            );
+        }
+
+        // Repeated word detection
+        if (hasRepeatedWord(password)) {
+            score -= 20;
+            tips.push(
+                "Avoid repeating the same word or phrase."
+            );
         }
 
         // Keep score between 0 and 100
         score = Math.max(0, Math.min(score, 100));
 
-        // Determine strength
+        // Determine password strength
         let strength = "Weak";
 
         if (score >= 70) {
@@ -212,14 +281,19 @@ document.addEventListener("DOMContentLoaded", function () {
         suggestions.innerHTML = "";
 
         if (tips.length === 0) {
+
             const li = document.createElement("li");
             li.textContent = "Good! No basic improvements detected.";
             suggestions.appendChild(li);
+
         } else {
+
             tips.forEach(function (tip) {
+
                 const li = document.createElement("li");
                 li.textContent = tip;
                 suggestions.appendChild(li);
+
             });
         }
     }
@@ -294,7 +368,7 @@ document.addEventListener("DOMContentLoaded", function () {
             return characters[secureRandomIndex(characters.length)];
         }
 
-        // Ensure at least one character from each category
+        // Ensure one character from each category
         let password = [
             randomCharacter(uppercase),
             randomCharacter(lowercase),
@@ -330,7 +404,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-    // Copy button with clipboard fallback
+    // Copy button
     copyButton.addEventListener("click", async function () {
 
         if (!passwordInput.value) {
@@ -346,7 +420,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
         } catch (error) {
 
-            // Fallback for browsers where clipboard API is unavailable
             passwordInput.focus();
             passwordInput.select();
 
