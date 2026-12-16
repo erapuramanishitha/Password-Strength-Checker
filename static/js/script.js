@@ -10,7 +10,18 @@ document.addEventListener("DOMContentLoaded", function () {
     const strengthBar = document.getElementById("strengthBar");
     const suggestions = document.getElementById("suggestions");
 
-    // Check whether all required elements exist
+    // Password analysis elements
+    const lengthCheck = document.getElementById("lengthCheck");
+    const uppercaseCheck = document.getElementById("uppercaseCheck");
+    const lowercaseCheck = document.getElementById("lowercaseCheck");
+    const numberCheck = document.getElementById("numberCheck");
+    const specialCheck = document.getElementById("specialCheck");
+
+    // Password generator elements
+    const generateButton = document.getElementById("generateButton");
+    const copyButton = document.getElementById("copyButton");
+
+    // Check required HTML elements
     if (
         !passwordInput ||
         !checkButton ||
@@ -18,7 +29,14 @@ document.addEventListener("DOMContentLoaded", function () {
         !clearButton ||
         !result ||
         !strengthBar ||
-        !suggestions
+        !suggestions ||
+        !lengthCheck ||
+        !uppercaseCheck ||
+        !lowercaseCheck ||
+        !numberCheck ||
+        !specialCheck ||
+        !generateButton ||
+        !copyButton
     ) {
         console.error("Required HTML elements are missing. Check index.html.");
         return;
@@ -26,25 +44,55 @@ document.addEventListener("DOMContentLoaded", function () {
 
     let commonPasswords = [];
 
-fetch("/common-passwords")
-    .then(response => {
-        if (!response.ok) {
-            throw new Error("Failed to load common passwords");
+    // Load common passwords
+    fetch("/common-passwords")
+        .then(response => {
+            if (!response.ok) {
+                throw new Error("Failed to load common passwords");
+            }
+            return response.json();
+        })
+        .then(data => {
+            commonPasswords = data.map(password => password.toLowerCase());
+        })
+        .catch(error => {
+            console.error("Common password loading error:", error);
+        });
+
+    // Password analysis
+    function updatePasswordAnalysis(password) {
+
+        if (!password) {
+            lengthCheck.textContent = "Length: Not checked";
+            uppercaseCheck.textContent = "Uppercase letters: Not checked";
+            lowercaseCheck.textContent = "Lowercase letters: Not checked";
+            numberCheck.textContent = "Numbers: Not checked";
+            specialCheck.textContent = "Special characters: Not checked";
+            return;
         }
-        return response.json();
-    })
-    .then(data => {
-        commonPasswords = data.map(password => password.toLowerCase());
-        console.log("Common password list loaded successfully!");
-    })
-    .catch(error => {
-        console.error("Common password loading error:", error);
-    });
+
+        lengthCheck.textContent =
+            `Length: ${password.length} characters`;
+
+        uppercaseCheck.textContent =
+            `Uppercase letters: ${/[A-Z]/.test(password) ? "Yes" : "No"}`;
+
+        lowercaseCheck.textContent =
+            `Lowercase letters: ${/[a-z]/.test(password) ? "Yes" : "No"}`;
+
+        numberCheck.textContent =
+            `Numbers: ${/[0-9]/.test(password) ? "Yes" : "No"}`;
+
+        specialCheck.textContent =
+            `Special characters: ${/[^A-Za-z0-9\s]/.test(password) ? "Yes" : "No"}`;
+    }
 
     // Password strength checking
     function checkPassword() {
 
         const password = passwordInput.value;
+
+        updatePasswordAnalysis(password);
 
         if (password.length === 0) {
             result.textContent = "Please enter a password.";
@@ -69,7 +117,7 @@ fetch("/common-passwords")
             tips.push("Try using 12 or more characters.");
         }
 
-        // Character checks
+        // Character diversity checks
         if (/[A-Z]/.test(password)) {
             score += 10;
         } else {
@@ -106,10 +154,31 @@ fetch("/common-passwords")
             tips.push("Avoid repeating the same character.");
         }
 
-        // Predictable sequence detection
-        if (/1234|abcd|qwerty/i.test(password)) {
+        // Predictable pattern detection
+        const predictablePatterns = [
+            /1234/,
+            /2345/,
+            /3456/,
+            /4567/,
+            /5678/,
+            /6789/,
+            /9876/,
+            /8765/,
+            /7654/,
+            /6543/,
+            /abcd/i,
+            /bcde/i,
+            /cdef/i,
+            /defg/i,
+            /fedcba/i,
+            /qwerty/i,
+            /asdfgh/i,
+            /zxcvbn/i
+        ];
+
+        if (predictablePatterns.some(pattern => pattern.test(password))) {
             score -= 20;
-            tips.push("Avoid predictable sequences.");
+            tips.push("Avoid predictable number, alphabet, or keyboard sequences.");
         }
 
         // Keep score between 0 and 100
@@ -124,18 +193,21 @@ fetch("/common-passwords")
             strength = "Medium";
         }
 
-        // Display result
+        // Display password strength
         result.textContent =
             "Password Strength: " + strength + " (" + score + "/100)";
 
+        // Update strength bar
         strengthBar.style.width = score + "%";
+
         if (strength === "Weak") {
-    strengthBar.style.backgroundColor = "#ef4444";
-} else if (strength === "Medium") {
-    strengthBar.style.backgroundColor = "#f59e0b";
-} else {
-    strengthBar.style.backgroundColor = "#22c55e";
-}
+            strengthBar.style.backgroundColor = "#ef4444";
+        } else if (strength === "Medium") {
+            strengthBar.style.backgroundColor = "#f59e0b";
+        } else {
+            strengthBar.style.backgroundColor = "#22c55e";
+        }
+
         // Display recommendations
         suggestions.innerHTML = "";
 
@@ -155,7 +227,7 @@ fetch("/common-passwords")
     // Check Strength button
     checkButton.addEventListener("click", checkPassword);
 
-    // Show / Hide password button
+    // Show / Hide password
     togglePassword.addEventListener("click", function () {
 
         if (passwordInput.type === "password") {
@@ -181,95 +253,113 @@ fetch("/common-passwords")
         strengthBar.style.backgroundColor = "#475569";
         suggestions.innerHTML = "";
 
+        updatePasswordAnalysis("");
+
     });
-// Live password strength detection
-passwordInput.addEventListener("input", function () {
 
-    if (passwordInput.value.length === 0) {
-        result.textContent = "";
-        strengthBar.style.width = "0%";
-        suggestions.innerHTML = "";
-        return;
+    // Live password analysis
+    passwordInput.addEventListener("input", function () {
+        checkPassword();
+    });
+
+    // Secure random number generation without modulo bias
+    function secureRandomIndex(max) {
+
+        const range = 4294967296;
+        const limit = Math.floor(range / max) * max;
+        const randomValues = new Uint32Array(1);
+
+        let randomValue;
+
+        do {
+            crypto.getRandomValues(randomValues);
+            randomValue = randomValues[0];
+        } while (randomValue >= limit);
+
+        return randomValue % max;
     }
 
-    checkPassword();
+    // Generate strong password
+    function generateStrongPassword() {
 
-  });
-});
+        const uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const lowercase = "abcdefghijklmnopqrstuvwxyz";
+        const numbers = "0123456789";
+        const symbols = "!@#$%^&*()_+-=";
 
-// PASSWORD GENERATOR
+        const allCharacters =
+            uppercase + lowercase + numbers + symbols;
 
-const generateButton = document.getElementById("generateButton");
-const copyButton = document.getElementById("copyButton");
+        function randomCharacter(characters) {
+            return characters[secureRandomIndex(characters.length)];
+        }
 
-function generateStrongPassword() {
+        // Ensure at least one character from each category
+        let password = [
+            randomCharacter(uppercase),
+            randomCharacter(lowercase),
+            randomCharacter(numbers),
+            randomCharacter(symbols)
+        ];
 
-    const uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    const lowercase = "abcdefghijklmnopqrstuvwxyz";
-    const numbers = "0123456789";
-    const symbols = "!@#$%^&*()_+-=";
+        // Fill remaining positions
+        for (let i = 4; i < 16; i++) {
+            password.push(randomCharacter(allCharacters));
+        }
 
-    const allCharacters = uppercase + lowercase + numbers + symbols;
+        // Securely shuffle password characters
+        for (let i = password.length - 1; i > 0; i--) {
 
-    function randomCharacter(characters) {
-        const randomValue = new Uint32Array(1);
-        crypto.getRandomValues(randomValue);
-        return characters[randomValue[0] % characters.length];
+            const j = secureRandomIndex(i + 1);
+
+            [password[i], password[j]] =
+                [password[j], password[i]];
+        }
+
+        return password.join("");
     }
 
-    // Include at least one character from every category
-    let password = [
-        randomCharacter(uppercase),
-        randomCharacter(lowercase),
-        randomCharacter(numbers),
-        randomCharacter(symbols)
-    ];
+    // Generate button
+    generateButton.addEventListener("click", function () {
 
-    // Add more random characters to make it 16 characters long
-    for (let i = 4; i < 16; i++) {
-        password.push(randomCharacter(allCharacters));
-    }
+        const newPassword = generateStrongPassword();
 
-    // Shuffle the password characters
-    for (let i = password.length - 1; i > 0; i--) {
-        const randomValue = new Uint32Array(1);
-        crypto.getRandomValues(randomValue);
+        passwordInput.value = newPassword;
 
-        const j = randomValue[0] % (i + 1);
+        checkPassword();
 
-        [password[i], password[j]] = [password[j], password[i]];
-    }
+    });
 
-    return password.join("");
-}
+    // Copy button with clipboard fallback
+    copyButton.addEventListener("click", async function () {
 
-// Generate button
-generateButton.addEventListener("click", function () {
+        if (!passwordInput.value) {
+            alert("Please generate or enter a password first!");
+            return;
+        }
 
-    const newPassword = generateStrongPassword();
+        try {
 
-    passwordInput.value = newPassword;
+            await navigator.clipboard.writeText(passwordInput.value);
 
-    result.textContent = "New password generated! Click Check Strength to evaluate it.";
+            alert("Password copied successfully!");
 
-    suggestions.innerHTML = "";
-    strengthBar.style.width = "0%";
+        } catch (error) {
 
-});
+            // Fallback for browsers where clipboard API is unavailable
+            passwordInput.focus();
+            passwordInput.select();
 
-// Copy button
-copyButton.addEventListener("click", async function () {
+            const copied = document.execCommand("copy");
 
-    if (!passwordInput.value) {
-        alert("Please generate a password first!");
-        return;
-    }
+            if (copied) {
+                alert("Password copied successfully!");
+            } else {
+                alert("Unable to copy. Please copy the password manually.");
+            }
 
-    try {
-        await navigator.clipboard.writeText(passwordInput.value);
-        alert("Password copied successfully!");
-    } catch (error) {
-        alert("Unable to copy. Please copy the password manually.");
-    }
+        }
+
+    });
 
 });
